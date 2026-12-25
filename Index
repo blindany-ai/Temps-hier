@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Météo Outfit</title>
+  <style>
+    :root { --bg:#f1f5f9; --card:#fff; --ink:#0f172a; --muted:#64748b; --blue:#2563eb; --line:#e2e8f0; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:16px 16px 48px; }
+    .wrap { max-width:560px; margin:0 auto; }
+    .top { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px; }
+    .eyebrow { font-size:11px; font-weight:800; letter-spacing:.08em; color:var(--muted); }
+    h1 { margin:2px 0 0; font-size:24px; }
+    button { border:0; border-radius:12px; font-weight:700; cursor:pointer; }
+    .ghost { background:#fff; border:1px solid var(--line); padding:9px 12px; color:var(--ink); }
+    .hero { background:var(--ink); color:#f8fafc; border-radius:20px; padding:18px; margin-bottom:14px; }
+    .pill { display:inline-block; padding:5px 10px; border-radius:999px; font-size:13px; font-weight:800; margin-bottom:10px; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:16px; text-align:center; }
+    .today { border-color:#93c5fd; background:#f8fbff; }
+    .tag { font-size:11px; font-weight:800; color:var(--muted); letter-spacing:.06em; }
+    .icon { font-size:40px; margin:8px 0; }
+    .temp { font-size:36px; font-weight:900; }
+    .meta { font-size:12px; color:var(--muted); margin-top:4px; }
+    .box { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:16px; margin-bottom:14px; }
+    .row { display:flex; gap:8px; margin:10px 0; }
+    input { flex:1; padding:11px 12px; border-radius:12px; border:1px solid #cbd5e1; font-size:14px; }
+    .primary { background:var(--blue); color:#fff; padding:11px 14px; }
+    .tags { display:flex; flex-wrap:wrap; gap:8px; }
+    .chip { padding:6px 12px; border-radius:999px; background:#f1f5f9; color:#334155; font-size:12px; }
+    .chip.active { background:var(--ink); color:#fff; }
+    .outfit { background:#f8fafc; border:1px solid var(--line); border-radius:14px; padding:12px; margin-top:8px; }
+    .outfit.sel { border-color:var(--blue); background:#eff6ff; }
+    .actions { display:flex; justify-content:space-between; align-items:center; margin-top:8px; }
+    .wear { background:var(--ink); color:#fff; padding:7px 11px; font-size:12px; }
+    .wear.active { background:#dbeafe; color:#1d4ed8; }
+    .del { background:transparent; color:#94a3b8; font-size:16px; padding:4px 8px; }
+    .muted { color:var(--muted); font-size:13px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <div class="eyebrow">WEB APP · RACCOURCI BUREAU</div>
+      <h1 id="city">📍 Chargement…</h1>
+      <div id="dateLabel" class="muted" style="margin-top:2px;"></div>
+    </div>
+    <button class="ghost" id="refreshBtn">↻ Actualiser</button>
+  </div>
+
+  <div class="hero">
+    <div class="pill" id="diffPill">Comparaison…</div>
+    <div id="advice">Récupération de la météo…</div>
+  </div>
+
+  <div class="grid">
+    <div class="card" id="yCard"></div>
+    <div class="card today" id="tCard"></div>
+  </div>
+
+  <div class="box">
+    <strong>Tenue du jour</strong>
+    <div id="todayOutfit" class="muted" style="margin-top:6px;">Aucune tenue sélectionnée.</div>
+    <div id="yesterdayOutfit" class="muted" style="margin-top:8px;"></div>
+  </div>
+
+  <div class="box">
+    <strong>Mes outfits</strong>
+    <div class="tags" id="tagPicker" style="margin-top:10px;"></div>
+    <div class="row">
+      <input id="outfitInput" placeholder="Ex. Hoodie + coupe-vent…" />
+      <button class="primary" id="addBtn">Ajouter</button>
+    </div>
+    <div id="outfitList"></div>
+  </div>
+</div>
+
+<script>
+const WEATHER = {
+  0:['Ensoleillé','☀️'],1:['Plutôt clair','🌤️'],2:['Nuageux','⛅'],3:['Couvert','☁️'],
+  45:['Brouillard','🌫️'],51:['Bruine','🌦️'],61:['Pluie faible','🌧️'],63:['Pluie','🌧️'],
+  65:['Forte pluie','⛈️'],71:['Neige','🌨️'],80:['Averses','🌦️'],95:['Orage','⚡']
+};
+const TAGS = ['Frais','Doux','Pluie','Vent'];
+const KEY_O = 'meteo_outfit_list_v1';
+const KEY_L = 'meteo_outfit_log_v1';
+
+const dateKey = (off=0) => {
+  const d = new Date(); d.setDate(d.getDate()+off);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+function formatDateFR(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d.toLocaleDateString('fr-FR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+}
+
+let selectedTag = 'Frais';
+let outfits = JSON.parse(localStorage.getItem(KEY_O) || 'null') || [
+  { id:'1', tag:'Frais', text:'T-shirt + hoodie épais + coupe-vent' },
+  { id:'2', tag:'Pluie', text:'Pull léger + imperméable' }
+];
+let log = JSON.parse(localStorage.getItem(KEY_L) || '{}');
+
+const save = () => {
+  localStorage.setItem(KEY_O, JSON.stringify(outfits));
+  localStorage.setItem(KEY_L, JSON.stringify(log));
+};
+
+function renderTags() {
+  const el = document.getElementById('tagPicker');
+  el.innerHTML = '';
+  TAGS.forEach(t => {
+    const b = document.createElement('button');
+    b.textContent = t;
+    b.className = 'chip' + (t === selectedTag ? ' active' : '');
+    b.onclick = () => { selectedTag = t; renderTags(); };
+    el.appendChild(b);
+  });
+}
+
+function renderOutfits() {
+  const tk = dateKey(0), yk = dateKey(-1);
+  const tOut = log[tk], yOut = log[yk];
+
+  document.getElementById('todayOutfit').innerHTML = tOut
+    ? `<strong>[${tOut.tag}]</strong> ${tOut.text}`
+    : 'Aucune tenue sélectionnée pour aujourd’hui.';
+  document.getElementById('yesterdayOutfit').textContent = yOut
+    ? `Rappel d’hier : [${yOut.tag}] ${yOut.text}`
+    : '';
+
+  const list = document.getElementById('outfitList');
+  list.innerHTML = '';
+  outfits.forEach(o => {
+    const active = tOut && (tOut.id === o.id || tOut.text === o.text);
+    const div = document.createElement('div');
+    div.className = 'outfit' + (active ? ' sel' : '');
+    div.innerHTML = `
+      <div class="tag" style="color:#2563eb">${o.tag}${active ? ' · AUJOURD’HUI' : ''}</div>
+      <div style="font-weight:600;margin-top:3px">${o.text}</div>
+      <div class="actions">
+        <button class="wear ${active?'active':''}">${active?'Porté':'Porter aujourd’hui'}</button>
+        <button class="del">✕</button>
+      </div>`;
+    div.querySelector('.wear').onclick = () => { log[tk] = o; save(); renderOutfits(); };
+    div.querySelector('.del').onclick = () => { outfits = outfits.filter(x => x.id !== o.id); save(); renderOutfits(); };
+    list.appendChild(div);
+  });
+}
+
+async function loadWeather() {
+  let lat = 48.8566, lon = 2.3522, city = 'Paris (défaut)';
+  if (navigator.geolocation) {
+    await new Promise(res => navigator.geolocation.getCurrentPosition(
+      p => { lat = p.coords.latitude; lon = p.coords.longitude; city = 'Ta position'; res(); },
+      () => res(),
+      { timeout: 5000 }
+    ));
+  }
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_probability_max,wind_speed_10m_max&timezone=auto&past_days=1&forecast_days=1`;
+  const j = await (await fetch(url)).json();
+  const d = j.daily;
+
+  const y = { code:d.weather_code[0], min:Math.round(d.temperature_2m_min[0]), max:Math.round(d.temperature_2m_max[0]), feels:Math.round(d.apparent_temperature_max[0]), wind:Math.round(d.wind_speed_10m_max[0]) };
+  const t = { code:d.weather_code[1], min:Math.round(d.temperature_2m_min[1]), max:Math.round(d.temperature_2m_max[1]), feels:Math.round(d.apparent_temperature_max[1]), wind:Math.round(d.wind_speed_10m_max[1]), rain:d.precipitation_probability_max[1] };
+  const diff = t.feels - y.feels;
+
+  const todayStr = formatDateFR(0);
+  const yesterdayStr = formatDateFR(-1);
+
+  document.getElementById('city').textContent = '📍 ' + city;
+  document.getElementById('dateLabel').textContent =
+    todayStr.charAt(0).toUpperCase() + todayStr.slice(1);
+
+  const pill = document.getElementById('diffPill');
+  pill.textContent = `Ressenti max : ${diff>0?'+'+diff:diff}°C vs hier`;
+  pill.style.background = diff>0 ? '#fef3c7' : diff<0 ? '#dbeafe' : '#e2e8f0';
+  pill.style.color = diff>0 ? '#b45309' : diff<0 ? '#1d4ed8' : '#334155';
+
+  let adv = 'Même ressenti qu’hier : base similaire.';
+  if (diff >= 4) adv = 'Nettement plus doux qu’hier : allège une couche.';
+  else if (diff >= 2) adv = 'Un peu plus doux qu’hier : plus léger.';
+  else if (diff <= -4) adv = 'Nettement plus froid qu’hier : grosse pièce.';
+  else if (diff <= -2) adv = 'Un peu plus frais qu’hier : ajoute une couche.';
+  if (t.rain >= 50) adv += ' Parapluie conseillé.';
+  if (t.wind >= 30) adv += ' Coupe-vent utile.';
+  document.getElementById('advice').textContent = adv;
+
+  const [yLbl, yIc] = WEATHER[y.code] || ['Variable','🌡️'];
+  const [tLbl, tIc] = WEATHER[t.code] || ['Variable','🌡️'];
+
+  document.getElementById('yCard').innerHTML = `<div class="tag">HIER · ${yesterdayStr}</div><div class="icon">${yIc}</div><div>${yLbl}</div><div class="temp">${y.max}°</div><div class="meta">Min ${y.min}° · Ress. ${y.feels}°</div><div class="meta">Vent ${y.wind} km/h</div>`;
+  document.getElementById('tCard').innerHTML = `<div class="tag" style="color:#1d4ed8">AUJOURD’HUI</div><div class="icon">${tIc}</div><div>${tLbl}</div><div class="temp">${t.max}°</div><div class="meta">Min ${t.min}° · Ress. ${t.feels}°</div><div class="meta">Pluie ${t.rain}% · Vent ${t.wind} km/h</div>`;
+}
+
+document.getElementById('addBtn').onclick = () => {
+  const inp = document.getElementById('outfitInput');
+  const txt = inp.value.trim();
+  if (!txt) return;
+  outfits.unshift({ id: String(Date.now()), tag: selectedTag, text: txt });
+  inp.value = '';
+  save(); renderOutfits();
+};
+document.getElementById('refreshBtn').onclick = loadWeather;
+
+renderTags();
+renderOutfits();
+loadWeather();
+</script>
+</body>
+</html>
